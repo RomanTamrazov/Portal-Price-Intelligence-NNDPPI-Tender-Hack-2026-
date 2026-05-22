@@ -1,4 +1,5 @@
 # Portal Price Intelligence — NNDPPI
+# Команда Nam Ne DANO
 
 Интеллектуальный сервис поиска цен в открытых источниках для
 **Портала поставщиков** (https://zakupki.mos.ru/).
@@ -38,12 +39,12 @@
 
 ## Соответствие правилам хакатона
 
-- ✅ **Никаких внешних LLM API** — нормализация только на встроенных словарях.
-- ✅ **Никаких поисковых API** — используется HTML-scraping публичных страниц
+- **Никаких внешних LLM API** — нормализация только на встроенных словарях.
+- **Никаких поисковых API** — используется HTML-scraping публичных страниц
   (не Bing Search API, а парсинг HTML bing.com/search).
-- ✅ **Четвёртый источник переменный** — список retailers категориально
+- **Четвёртый источник переменный** — список retailers категориально
   приоритизируется по запросу; в выдаче доминирует тот, кто реально ответил.
-- ✅ **Веб-интерфейс + Linux-совместимый стек** — Cloudflare Workers
+- **Веб-интерфейс + Linux-совместимый стек** — Cloudflare Workers
   (V8 isolates) + резервный Python+FastAPI прототип в `/app/` для Linux VPS.
 
 ## Архитектура (кратко)
@@ -69,7 +70,7 @@ BPMN-схемы — в [`docs/bpmn/`](docs/bpmn/).
 
 ## Быстрый запуск
 
-### 🚀 Production (Cloudflare)
+### Production (Cloudflare)
 
 ```bash
 cd cloudflare/telegram-miniapp
@@ -99,7 +100,7 @@ curl -X POST \
   -H 'x-admin-token: <ADMIN_TOKEN>'
 ```
 
-### 🐍 Локальный Python-прототип (запасной стенд)
+### Локальный Python-прототип (запасной стенд)
 
 ```bash
 python3.11 -m venv .venv
@@ -151,7 +152,7 @@ portal-price all                 # оба сразу
 
 ## Команда
 
-**NNDPPI** — Tender Hack СПб 2026.
+**Nam Ne DANO**, NNDPPI — Tender Hack СПб 2026.
 
 ## Лицензия
 
