@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+             xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+             xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+             id="Definitions_1"
+             targetNamespace="https://portal-price-intelligence.local/bpmn">
+  <process id="PriceSearchProcess" name="Price Search Process" isExecutable="false">
+    <startEvent id="StartEvent_1" name="Пользователь отправил запрос"/>
+    <task id="Task_1" name="Нормализация и исправление опечаток"/>
+    <task id="Task_2" name="LLM-обогащение запроса"/>
+    <parallelGateway id="Gateway_1" name="Параллельный поиск"/>
+    <task id="Task_3" name="Поиск в Яндекс Маркете"/>
+    <task id="Task_4" name="Поиск в Ozon"/>
+    <task id="Task_5" name="Поиск в Wildberries"/>
+    <task id="Task_6" name="Поиск по другим ресурсам Рунета"/>
+    <parallelGateway id="Gateway_2" name="Слияние результатов"/>
+    <task id="Task_7" name="Дедупликация и ранжирование"/>
+    <task id="Task_8" name="Группировка по источникам и сохранение"/>
+    <endEvent id="EndEvent_1" name="Ответ в Telegram и Mini App"/>
+
+    <sequenceFlow id="Flow_1" sourceRef="StartEvent_1" targetRef="Task_1"/>
+    <sequenceFlow id="Flow_2" sourceRef="Task_1" targetRef="Task_2"/>
+    <sequenceFlow id="Flow_3" sourceRef="Task_2" targetRef="Gateway_1"/>
+    <sequenceFlow id="Flow_4" sourceRef="Gateway_1" targetRef="Task_3"/>
+    <sequenceFlow id="Flow_5" sourceRef="Gateway_1" targetRef="Task_4"/>
+    <sequenceFlow id="Flow_6" sourceRef="Gateway_1" targetRef="Task_5"/>
+    <sequenceFlow id="Flow_7" sourceRef="Gateway_1" targetRef="Task_6"/>
+    <sequenceFlow id="Flow_8" sourceRef="Task_3" targetRef="Gateway_2"/>
+    <sequenceFlow id="Flow_9" sourceRef="Task_4" targetRef="Gateway_2"/>
+    <sequenceFlow id="Flow_10" sourceRef="Task_5" targetRef="Gateway_2"/>
+    <sequenceFlow id="Flow_11" sourceRef="Task_6" targetRef="Gateway_2"/>
+    <sequenceFlow id="Flow_12" sourceRef="Gateway_2" targetRef="Task_7"/>
+    <sequenceFlow id="Flow_13" sourceRef="Task_7" targetRef="Task_8"/>
+    <sequenceFlow id="Flow_14" sourceRef="Task_8" targetRef="EndEvent_1"/>
+  </process>
+</definitions>

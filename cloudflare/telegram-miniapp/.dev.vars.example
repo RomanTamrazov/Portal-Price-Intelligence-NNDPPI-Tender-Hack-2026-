@@ -1,0 +1,11 @@
+# Локальные dev-переменные для wrangler dev (не коммитятся в git).
+# В production эти значения хранятся как Cloudflare Worker secrets:
+#   npx wrangler secret put TELEGRAM_BOT_TOKEN
+#   npx wrangler secret put TELEGRAM_WEBHOOK_SECRET
+#   npx wrangler secret put ADMIN_TOKEN
+#
+# Скопируйте этот файл в .dev.vars и заполните своими значениями для локалки.
+
+TELEGRAM_BOT_TOKEN=
+TELEGRAM_WEBHOOK_SECRET=
+ADMIN_TOKEN=

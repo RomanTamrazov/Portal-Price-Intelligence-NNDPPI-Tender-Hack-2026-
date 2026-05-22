@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8">
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    >
+    <title>NNDPPI Mini App</title>
+    <script>
+      (() => {
+        try {
+          const theme = localStorage.getItem("portal-price-theme-v1");
+          if (theme === "dark" || theme === "light") {
+            document.documentElement.dataset.theme = theme;
+          }
+        } catch {}
+      })();
+    </script>
+    <link rel="stylesheet" href="/static/miniapp/styles.css?v=20260522e">
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  </head>
+  <body data-app-shell="telegram">
+    <div id="telegram-shell" class="tg-shell">
+      <div class="tg-app">
+        <header class="tg-topbar">
+          <div>
+            <p class="tg-kicker">NNDPPI Mini App</p>
+            <h1>Поиск цен</h1>
+          </div>
+          <div class="tg-topbar-actions">
+            <button
+              id="tg-theme-toggle"
+              class="tg-chip-button secondary theme-toggle"
+              type="button"
+            >
+              Тёмная тема
+            </button>
+            <button
+              id="tg-history-toggle"
+              class="tg-chip-button"
+              type="button"
+              aria-expanded="false"
+            >
+              История
+            </button>
+            <button
+              id="tg-drawer-toggle"
+              class="tg-topbar-menu"
+              type="button"
+              aria-label="Открыть поиск"
+              aria-expanded="false"
+            >
+              <span></span>
+              <span></span>
+              <span></span>
+            </button>
+          </div>
+        </header>
+
+        <section class="tg-hero">
+          <p class="tg-section-kicker">Price Intelligence</p>
+          <h2>Сравнение цен в одном окне</h2>
+          <p class="tg-note">
+            Откройте боковую панель, введите запрос и получите компактную витрину
+            по Яндекс Маркету, Ozon и Wildberries. В выдаче остаются только доступные
+            предложения, а снизу есть быстрые переходы к истории, обзору, товарам и избранному.
+          </p>
+          <div class="source-rail source-rail-mobile" aria-label="Источники">
+            <span class="source-badge">Яндекс Маркет</span>
+            <span class="source-badge">Ozon</span>
+            <span class="source-badge">Wildberries</span>
+          </div>
+          <div class="tg-hero-actions">
+            <button id="tg-open-search" class="tg-submit tg-hero-submit" type="button">
+              Открыть поиск
+            </button>
+            <button id="tg-hero-history" class="tg-chip-button secondary" type="button">
+              История
+            </button>
+          </div>
+        </section>
+
+        <section id="tg-market-panel" class="tg-market-panel deferred-section is-hidden" data-role="market-panel" data-deferred="market">
+          <div class="tg-card-head">
+            <div>
+              <p class="tg-section-kicker">Обзор рынка</p>
+              <h2>Цены, бренды и альтернативы</h2>
+            </div>
+            <button type="button" class="tg-chip-button" data-role="watch-current">
+              Следить
+            </button>
+          </div>
+          <div data-role="market-stats" class="market-stats tg-market-stats"></div>
+          <div data-role="brand-filters" class="tg-filters tg-brand-filters"></div>
+          <div class="tg-inline-panels">
+            <article class="tg-mini-panel">
+              <div class="tg-card-head">
+                <div>
+                  <p class="tg-section-kicker">Альтернативы</p>
+                  <h3>Дешевле и похожие</h3>
+                </div>
+              </div>
+              <div data-role="alternatives-list" class="alternatives-list alternatives-list-mobile"></div>
+            </article>
+          </div>
+        </section>
+
+        <section id="tg-favorites-panel" class="tg-market-panel deferred-section is-hidden" data-role="favorites-card" data-deferred="market">
+          <div class="tg-card-head">
+            <div>
+              <p class="tg-section-kicker">Избранное</p>
+              <h2>Сохранённые товары</h2>
+            </div>
+            <button type="button" class="tg-chip-button secondary" data-role="refresh-favorites">
+              Обновить
+            </button>
+          </div>
+          <div data-role="favorites-list" class="favorites-list favorites-list-mobile"></div>
+        </section>
+
+        <section id="tg-compare-panel" class="tg-compare-panel deferred-section is-hidden" data-role="compare-panel" data-deferred="compare">
+          <div class="tg-card-head">
+            <div>
+              <p class="tg-section-kicker">Сравнение</p>
+              <h2>До двух карточек</h2>
+            </div>
+          </div>
+          <div data-role="compare-table" class="compare-table compare-table-mobile"></div>
+        </section>
+
+        <div id="tg-drawer-backdrop" class="tg-drawer-backdrop" hidden></div>
+
+        <aside id="tg-drawer" class="tg-drawer" aria-hidden="true">
+          <div class="tg-drawer-handle"></div>
+          <div class="tg-card-head">
+            <div>
+              <p class="tg-section-kicker">Поиск</p>
+              <h2>Найти товар</h2>
+            </div>
+            <button id="tg-close-drawer" type="button" class="tg-chip-button secondary">
+              Закрыть
+            </button>
+          </div>
+
+          <form id="tg-search-form" class="tg-search-form">
+            <div class="tg-search-history-anchor">
+              <input
+                id="tg-query"
+                name="query"
+                placeholder="Например: термопринтер xprinter"
+                required
+              >
+              <section id="tg-history-panel" class="search-history-popover search-history-popover-telegram" hidden>
+                <div class="search-history-head">
+                  <span>Недавние запросы</span>
+                </div>
+                <p id="tg-history-note" class="search-history-note tg-note">История синхронизируется с вашим Telegram-аккаунтом.</p>
+                <div id="tg-history-list" class="history-list tg-history-list search-history-list"></div>
+              </section>
+            </div>
+            <div class="tg-search-option-card">
+              <label class="toggle-row toggle-row-mobile" for="tg-include-runet">
+                <input id="tg-include-runet" type="checkbox">
+                <span>Расширить поиск за пределы маркетплейсов</span>
+              </label>
+              <p class="search-mode-note">
+                Включайте только для редких товаров, когда нужно искать ещё и по магазинам Рунета.
+              </p>
+            </div>
+            <div class="tg-search-option-card">
+              <div class="search-mode-row" aria-label="Режим поиска">
+                <button type="button" class="search-mode-pill active" data-search-mode="fast" aria-pressed="true">
+                  Быстро
+                </button>
+                <button type="button" class="search-mode-pill" data-search-mode="deep" aria-pressed="false">
+                  Дольше
+                </button>
+              </div>
+              <p class="search-mode-note">
+                Быстрый режим показывает первые сильные карточки за несколько секунд. Режим «Дольше» делает более широкий проход и старается собрать больше предложений.
+              </p>
+            </div>
+            <div class="tg-search-option-card">
+              <label class="region-select" for="tg-region-select">
+                <span aria-hidden="true">📍</span>
+                <select id="tg-region-select" name="region" aria-label="Регион"></select>
+              </label>
+              <p class="search-mode-note">
+                Регион доставки. Влияет на приоритезацию источников и цен.
+              </p>
+            </div>
+            <button id="tg-search-submit" type="submit" class="tg-submit">
+              Найти
+            </button>
+          </form>
+
+          <div class="tg-example-row">
+            <button type="button" class="tg-example" data-example="термопринтер xprinter">
+              термопринтер xprinter
+            </button>
+            <button type="button" class="tg-example" data-example="nozhi dlya kuhni">
+              nozhi dlya kuhni
+            </button>
+            <button type="button" class="tg-example" data-example="спиннер">
+              спиннер
+            </button>
+          </div>
+
+          <div id="tg-status" class="tg-status" data-tone="neutral">
+            Нажмите на кнопку с тремя полосками, чтобы открыть поиск и историю по трем площадкам.
+          </div>
+          <div id="tg-search-progress" class="progress-strip progress-strip-mobile" hidden>
+            <div class="progress-head">
+              <span id="tg-search-progress-label">Подготовка</span>
+              <strong id="tg-search-progress-value">0%</strong>
+            </div>
+            <div class="progress-track" aria-hidden="true">
+              <span id="tg-search-progress-fill" class="progress-fill"></span>
+            </div>
+          </div>
+
+        </aside>
+
+        <section id="tg-toolbar" class="tg-toolbar deferred-section is-hidden" data-deferred="settled">
+          <div id="tg-sort-filters" class="tg-sort-filters"></div>
+          <div id="tg-source-filters" class="tg-filters"></div>
+        </section>
+
+        <section id="tg-summary-panel" class="tg-summary-panel deferred-section is-hidden" data-deferred="result">
+          <div class="tg-card-head">
+            <div>
+              <p class="tg-section-kicker">Источники</p>
+              <h2>Где нашли</h2>
+            </div>
+          </div>
+          <div id="tg-summary-list" class="summary-list tg-summary-list"></div>
+        </section>
+
+        <section id="tg-offers-panel" class="tg-offers-panel deferred-section is-hidden" data-deferred="settled">
+          <div class="tg-card-head">
+            <div>
+              <p class="tg-section-kicker">Предложения</p>
+              <h2>Что покупать</h2>
+            </div>
+          </div>
+          <aside data-role="facet-panel" class="facet-panel facet-panel--tg" hidden></aside>
+          <div id="tg-offers-list" class="offers-list tg-offers-list"></div>
+        </section>
+
+        <nav id="tg-bottom-nav" class="tg-bottom-nav" aria-label="Быстрая навигация">
+          <span id="tg-nav-indicator" class="tg-bottom-indicator" aria-hidden="true"></span>
+          <button id="tg-nav-search" type="button" class="tg-bottom-item is-active" aria-pressed="true">
+            <span class="tg-bottom-icon" aria-hidden="true">⌕</span>
+            <span>Поиск</span>
+          </button>
+          <button id="tg-nav-history" type="button" class="tg-bottom-item" aria-pressed="false">
+            <span class="tg-bottom-icon" aria-hidden="true">◷</span>
+            <span>История</span>
+          </button>
+          <button id="tg-nav-summary" type="button" class="tg-bottom-item" aria-pressed="false">
+            <span class="tg-bottom-icon" aria-hidden="true">◎</span>
+            <span>Обзор</span>
+          </button>
+          <button id="tg-nav-offers" type="button" class="tg-bottom-item" aria-pressed="false">
+            <span class="tg-bottom-icon" aria-hidden="true">▣</span>
+            <span>Товары</span>
+          </button>
+          <button id="tg-nav-favorites" type="button" class="tg-bottom-item" aria-pressed="false">
+            <span class="tg-bottom-icon" aria-hidden="true">★</span>
+            <span>Избранное</span>
+          </button>
+        </nav>
+      </div>
+    </div>
+
+    <script src="/static/miniapp/app.js?v=20260522e"></script>
+  </body>
+</html>

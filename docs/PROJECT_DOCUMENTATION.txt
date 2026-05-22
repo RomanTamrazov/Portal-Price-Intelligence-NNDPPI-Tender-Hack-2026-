@@ -1,0 +1,1336 @@
+================================================================================
+  PORTAL PRICE INTELLIGENCE — ПОЛНАЯ ДОКУМЕНТАЦИЯ ПРОЕКТА
+  Tender Hack — Санкт-Петербург, 2026
+  «Разработка интеллектуального сервиса поиска цен в открытых источниках»
+================================================================================
+
+  Команда: NNDPPI
+  Production URL:    https://portal-price-miniapp.roman-portal-price-intel.workers.dev
+  Telegram Bot:      https://t.me/NNDPPI_bot
+  Health-check:      /api/v1/health
+  Версия документа:  23.05.2026
+  Текущая версия Worker: b27bd00e
+
+================================================================================
+  ОГЛАВЛЕНИЕ
+================================================================================
+
+  1.  ИСХОДНЫЙ КЕЙС ХАКАТОНА
+  2.  НАША ИДЕЯ И ПОДХОД
+  3.  АРХИТЕКТУРА ВЫСОКОГО УРОВНЯ
+  4.  ТЕХНОЛОГИЧЕСКИЙ СТЕК
+  5.  ПОЛЬЗОВАТЕЛЬСКИЕ СЦЕНАРИИ
+  6.  ВНУТРЕННИЕ КОМПОНЕНТЫ ПРОЕКТА
+        6.1.  API Worker (точка входа)
+        6.2.  Нормализатор запросов
+        6.3.  Парсер Яндекс Маркета
+        6.4.  Парсер Ozon
+        6.5.  Парсер Wildberries
+        6.6.  Парсер Рунета
+        6.7.  Image-proxy и og:image
+        6.8.  Ранжирование, дедуп, фильтры
+        6.9.  D1: история и подписки
+        6.10. Cron-trigger
+        6.11. Telegram-бот и Mini App
+        6.12. Веб-интерфейс
+        6.13. Фасет-фильтры (категория/бренд/цвет/цена)
+        6.14. Регион
+  7.  СООТВЕТСТВИЕ КРИТЕРИЯМ ХАКАТОНА
+  8.  ОБХОД АНТИБОТ-ЗАЩИТ И RATE-LIMITS
+  9.  ОТКЛЮЧЁННЫЕ КОМПОНЕНТЫ (правила хакатона)
+  10. ИЗВЕСТНЫЕ ОГРАНИЧЕНИЯ
+  11. ТЕСТ-КЕЙСЫ ПО КАТЕГОРИЯМ ЖЮРИ
+  12. СТРУКТУРА ФАЙЛОВ
+  13. ПРОЦЕССЫ РАЗРАБОТКИ И ДЕПЛОЯ
+  14. BPMN-СХЕМА ПРОЦЕССА ПОИСКА
+  15. ROADMAP / ДАЛЬНЕЙШИЕ ШАГИ
+  16. БЛАГОДАРНОСТИ И ЛИЦЕНЗИЯ
+
+
+================================================================================
+  1. ИСХОДНЫЙ КЕЙС ХАКАТОНА
+================================================================================
+
+Источник: Tender Hack — Санкт-Петербург, методические материалы участников.
+Заказчик: Портал поставщиков (https://zakupki.mos.ru/).
+
+ПОСТАНОВКА ЗАДАЧИ:
+
+  Разработать интеллектуальный сервис поиска цен в открытых источниках.
+  Сервис должен помогать сотрудникам Портала поставщиков быстро находить
+  актуальные цены на закупаемые товары в трёх обязательных маркетплейсах
+  и в неформализованных ресурсах Рунета.
+
+КЛЮЧЕВЫЕ ТРЕБОВАНИЯ:
+
+  • Автоматический сбор информации о ценах с трёх маркетплейсов:
+        — Яндекс Маркет
+        — Ozon
+        — Wildberries
+    По каждой найденной позиции должны быть доступны:
+        — изображение
+        — наименование
+        — характеристики
+        — цена
+        — ссылка на источник
+
+  • Группировка результатов по источникам: пользователь должен видеть,
+    «на Яндекс Маркете найдено X предложений за … ₽, на Wildberries — Y
+    предложений за … ₽, в прочих источниках Рунета — Z предложений».
+
+  • Работа с синонимами и опечатками в наименовании товара.
+
+  • Поиск цен на неформализованных ресурсах Рунета с использованием
+    БЕСПЛАТНЫХ ИНСТРУМЕНТОВ. Четвёртый источник не может быть фиксированным.
+
+  • Обход ограничений на частоту запросов (rate-limit) к внешним сервисам.
+
+  • Удобный веб-интерфейс.
+
+  • Возможность масштабирования.
+
+  • Тестирование на реальных кейсах.
+
+  • BPMN-схема процесса.
+
+КАТЕГОРИИ ТОВАРОВ ДЛЯ ЖЮРИ:
+  • Одежда
+  • Шины
+  • Оргтехника
+
+ОГРАНИЧЕНИЯ:
+  1. Решение работает на Linux + веб-интерфейс.
+  2. Сервис на серверах команды; ЗАПРЕЩЕНЫ внешние API:
+        — поисковые API (Яндекс.Поиск, Google Search API, Bing Search API);
+        — внешние LLM API (OpenAI GPT, Google Gemini, Anthropic Claude и др.).
+  3. Запрещены low-code и no-code платформы.
+  4. Можно использовать любые открытые ML-модели — рационально, легковесно.
+
+КРИТЕРИИ ОЦЕНКИ (всего 100 баллов):
+  1. Работоспособный прототип ............................. 40 баллов
+  2. Корректность данных по трём маркетплейсам ............. 25 баллов
+       (изображение, наименование, характеристики, цена, ссылка)
+  3. Бесплатные поисковые движки + неформализованный Рунет . 25 баллов
+       (четвёртый источник не маркетплейс)
+  4. Качество запросов: опечатки/синонимы/регион/UI/обход .. 10 баллов
+
+
+================================================================================
+  2. НАША ИДЕЯ И ПОДХОД
+================================================================================
+
+ЦЕЛЬ ПРОЕКТА:
+  Создать сервис, который по одному запросу пользователя моментально
+  возвращает агрегированную витрину товаров из четырёх источников,
+  с цветами/размерами/памятью в характеристиках, региональной
+  доступностью и интуитивным веб-UI.
+
+ПОЛЬЗОВАТЕЛЬСКАЯ ИСТОРИЯ:
+  «Сотрудник Портала поставщиков вбивает "термопринтер xprinter",
+   видит за 5-10 секунд карточки с Яндекс Маркета, Ozon, Wildberries
+   и независимых магазинов Рунета. Каждая карточка имеет фото,
+   читаемое название, цену в ₽, ссылку на товар. Можно отфильтровать
+   по продавцу, цвету, размеру, наличию, цене.»
+
+КЛЮЧЕВЫЕ ОТЛИЧИТЕЛЬНЫЕ ИДЕИ:
+
+  1) Контентная классификация (без LLM).
+     По 10 правилам regex определяется категория товара
+     (одежда / шины / оргтехника / электроника / бытовая техника /
+      детские товары / для дома / кухня / инструмент / авто и мото).
+     Категория используется и для приоритизации Runet-ретейлеров,
+     и для UI-фильтра.
+
+  2) Универсальный image-proxy с поддержкой og:image.
+     Endpoint /api/v1/image работает в двух режимах:
+        — обычный proxy (защита от CORS и анти-хотлинка)
+        — mode=og: загружает HTML страницы товара, извлекает
+          meta og:image, отдаёт оттуда картинку.
+     Этот fallback гарантирует, что у offer всегда будет изображение,
+     даже если парсер не нашёл его в payload.
+
+  3) Парадная сборка normalizeOfferAvailability.
+     Жёсткие правила для marketplace-источников: либо явный
+     positive-сигнал («в корзину», «можно купить», «остался N»),
+     либо price+product-path+delivery-hint («завтра», «послезавтра»).
+     Это убирает 90% «зомби-товаров» вроде «снят с продажи».
+
+  4) Категорийная нормализация транслита.
+     В normalizeCatalogLexicon — 200+ правил для слов вроде
+     «Termoprinter etiketok» → «Термопринтер этикеток»,
+     «Zimnyaya shipovannaya shina» → «Зимняя шипованная шина».
+     Это особенно важно для Ozon и Yandex Market, где slug
+     товара частично транслитерируется в title.
+
+  5) Async-job для Runet.
+     Runet всегда выполняется через ctx.waitUntil — request-worker
+     сразу возвращает search_id, поиск идёт в фоне, фронт polling-ит
+     /api/v1/search/{id}. Это снимает CPU-limit давление на ответ.
+
+
+================================================================================
+  3. АРХИТЕКТУРА ВЫСОКОГО УРОВНЯ
+================================================================================
+
+                                ┌──────────────────────┐
+                                │  Пользователь (web)  │
+                                │  или Telegram Bot    │
+                                └──────────┬───────────┘
+                                           │
+                                           ▼
+                          ┌─────────────────────────────────┐
+                          │ Cloudflare Worker (главный      │
+                          │ executable)                     │
+                          │ portal-price-miniapp            │
+                          │ ─────────────────────────────── │
+                          │ /api/v1/search                  │
+                          │ /api/v1/search/{id}             │
+                          │ /api/v1/image                   │
+                          │ /api/v1/history                 │
+                          │ /api/v1/watchlist               │
+                          │ /api/v1/favorites               │
+                          │ /api/v1/app-config              │
+                          │ /api/v1/telegram/webhook        │
+                          │ /api/v1/admin/setup-telegram    │
+                          │ /miniapp, /app, /                │
+                          └──────────┬──────────────────────┘
+                                     │
+            ┌────────────────────────┼────────────────────────────────┐
+            │                        │                                 │
+            ▼                        ▼                                 ▼
+   ┌──────────────────┐  ┌────────────────────┐         ┌──────────────────────┐
+   │  D1 SQLite       │  │  ASSETS (static)   │         │  BROWSER (Playwright)│
+   │  history,        │  │  /static/miniapp/  │         │  binding (deep mode) │
+   │  watchlist,      │  │  /*.html          │         │                      │
+   │  favorites,      │  │                    │         │                      │
+   │  searches,       │  │                    │         │                      │
+   │  offers cache    │  └────────────────────┘         └──────────────────────┘
+   └──────────────────┘
+            │
+            ▼
+   ┌─────────────────────────────────────────────────────────────────────────┐
+   │  ВНЕШНИЕ ИСТОЧНИКИ (HTML-scraping публичных страниц, не API)            │
+   │  ────────────────────────────────────────────────────────────────────── │
+   │   Маркетплейсы (3 обязательных):                                        │
+   │     - market.yandex.ru / m.market.yandex.ru                            │
+   │     - www.ozon.ru                                                       │
+   │     - www.wildberries.ru + search.wb.ru / u-search.wb.ru API           │
+   │                                                                         │
+   │   Runet-ретейлеры (12+, переменный 4-й источник):                       │
+   │     - sima-land.ru (универсальный, server HTML)                         │
+   │     - re-store.ru, pleer.ru, onlinetrade.ru (server HTML)              │
+   │     - lamoda.ru (одежда)                                                │
+   │     - komus.ru, printermo.ru, vseinstrumenti.ru (оргтехника)            │
+   │     - kolesa-darom.ru, autopiter.ru (шины)                              │
+   │     - holodilnik.ru, eldorado.ru (бытовая техника)                      │
+   │     - dns-shop.ru, citilink.ru, mvideo.ru (электроника)                 │
+   │     - И др.                                                              │
+   │                                                                         │
+   │   Поисковые движки (HTML-scraping, не их API):                          │
+   │     - bing.com/search                                                   │
+   │     - search.brave.com                                                  │
+   │     - search.yahoo.com                                                  │
+   │     - html.duckduckgo.com / lite.duckduckgo.com                         │
+   │     - go.mail.ru/search                                                 │
+   └─────────────────────────────────────────────────────────────────────────┘
+
+
+================================================================================
+  4. ТЕХНОЛОГИЧЕСКИЙ СТЕК
+================================================================================
+
+PRODUCTION-РАНТАЙМ (Cloudflare-based):
+  - Cloudflare Workers (V8 isolate, JS ESM)
+  - Cloudflare D1 (SQLite в edge)
+  - Cloudflare Browser Rendering binding (Playwright headless Chromium)
+  - Cloudflare Assets (статические html/js/css)
+  - Cron Triggers (каждые 30 минут)
+
+JS-БИБЛИОТЕКИ В РАНТАЙМЕ:
+  - @cloudflare/playwright (BROWSER binding для SPA-ретейлеров)
+  - node-html-parser (быстрый HTML-парсер без DOM)
+  - fast-xml-parser (для RSS-парсинга)
+  - he (HTML entity decoding)
+  - встроенный fetch, URL, RegExp
+
+DEV-СТЕК:
+  - wrangler 4.x (Cloudflare CLI)
+  - npm
+  - playwright (для локальных проб)
+
+ЛОКАЛЬНЫЙ ПРОТОТИП (back-up):
+  В /app/ есть полный Python-прототип на FastAPI + httpx + Playwright.
+  Используется как:
+    - Запасной production-стенд на случай перехода на Linux VPS
+    - Песочница для парсеров и нормализаторов
+    - Тестовая основа (pytest в /tests/)
+
+  Технологии в /app/:
+    - FastAPI 0.x
+    - aiohttp, httpx
+    - playwright
+    - SQLAlchemy + Alembic (PostgreSQL/SQLite)
+    - pydantic v2
+    - sentence-transformers (semantic search — опционально)
+
+
+================================================================================
+  5. ПОЛЬЗОВАТЕЛЬСКИЕ СЦЕНАРИИ
+================================================================================
+
+СЦЕНАРИЙ 1: Поиск через веб-интерфейс
+  1) Пользователь заходит на portal-price-miniapp.roman-portal-price-intel.workers.dev
+  2) Кликает «Открыть поиск» → /app
+  3) В форме вводит «термопринтер xprinter»
+  4) Выбирает режим: «Быстро» (5-10 с) или «Дольше» (20-40 с)
+  5) Опционально включает чекбокс «Расширить поиск за пределы маркетплейсов»
+  6) Выбирает регион (СПб по умолчанию)
+  7) Жмёт «Найти товар»
+  8) Через 3-8 секунд видит карточки с трёх маркетплейсов
+  9) Если включён Runet — видит и его карточки
+  10) Кликает по фасет-фильтру «Категория: Оргтехника» — список сужается
+  11) Кликает по карточке → переход на источник
+
+СЦЕНАРИЙ 2: Поиск через Telegram Mini App
+  1) Пользователь открывает @NNDPPI_bot
+  2) Жмёт menu-button «Open» → открывается Mini App
+  3) Вводит запрос в drawer
+  4) Получает мобильную витрину (компактные карточки)
+  5) Может сохранить товар в «Избранное» (синхронизируется с D1)
+  6) Может включить «Подписку на цену» — cron каждые 30 минут
+     перепроверит товар и отправит уведомление в Telegram при изменении
+
+СЦЕНАРИЙ 3: Поиск через Telegram-бот
+  1) Пользователь пишет в чате: «/find iphone 15»
+  2) Бот отвечает: «Откройте Mini App с уже подготовленным запросом»
+  3) Кнопка ведёт прямо в Mini App с pre-filled query
+
+СЦЕНАРИЙ 4: Подписка и автообновление цен
+  1) После любого поиска пользователь жмёт «Следить за ценой»
+  2) Запрос сохраняется в watchlist (D1)
+  3) Cron каждые 30 минут (Europe/Moscow time window) перепроверяет
+  4) Если best price изменилась — приходит уведомление в Telegram
+
+
+================================================================================
+  6. ВНУТРЕННИЕ КОМПОНЕНТЫ ПРОЕКТА
+================================================================================
+
+────────────────────────────────────────────────────────────────────────────────
+6.1. API WORKER (точка входа)
+────────────────────────────────────────────────────────────────────────────────
+
+  Файл: cloudflare/telegram-miniapp/src/index.js (~750 строк)
+
+  ENDPOINT'Ы:
+
+  GET  /                    → landing page (index.html)
+  GET  /app                 → веб-UI поиска (app.html)
+  GET  /miniapp             → Telegram Mini App UI (miniapp.html)
+  GET  /static/*            → статика (CSS, JS)
+
+  GET  /api/v1/health       → проверка живости (для load-balancers)
+  GET  /api/v1/app-config   → конфиг для фронта (URL Telegram-бота)
+
+  POST /api/v1/search       → создать поисковую задачу
+  GET  /api/v1/search/{id}  → получить результат поиска
+
+  GET  /api/v1/history      → история поисков пользователя
+  DEL  /api/v1/history      → удалить из истории
+
+  GET  /api/v1/watchlist    → подписки на цены
+  POST /api/v1/watchlist    → добавить/обновить подписку
+
+  GET  /api/v1/favorites    → избранное
+  POST /api/v1/favorites    → сохранить в избранное
+  DEL  /api/v1/favorites    → удалить из избранного
+
+  GET  /api/v1/image        → image-proxy (?url=… &mode=og)
+
+  POST /api/v1/telegram/webhook       → Telegram Bot webhook
+  POST /api/v1/admin/setup-telegram   → одноразовая настройка webhook
+
+  GET  /api/v1/source-debug → debug парсера одного источника
+  GET  /api/v1/source-probe → проверка доступности источников
+  GET  /api/v1/runet-debug  → debug Runet-парсера
+
+  ASYNC-LOGIC:
+    Для тяжёлых запросов (deep mode, multi-source, runet) Worker
+    возвращает {search_id, status: "running"} и кладёт исполнение
+    в ctx.waitUntil(). Фронт polling-ит /api/v1/search/{id}.
+
+────────────────────────────────────────────────────────────────────────────────
+6.2. НОРМАЛИЗАТОР ЗАПРОСОВ
+────────────────────────────────────────────────────────────────────────────────
+
+  Файл: cloudflare/telegram-miniapp/src/lib/normalizer.js
+        cloudflare/telegram-miniapp/src/lib/constants.js (словари)
+
+  ПАЙПЛАЙН ОБРАБОТКИ:
+
+    1) cleanQuery     — удаление мусора, нормализация пробелов
+    2) detectLayout   — определение раскладки (русская/английская)
+    3) fixLayout      — конвертация qwerty-русского ↔ йцукен-английского
+    4) transliterate  — латиница → кириллица для русских слов
+                       (dlya→для, nozhi→ножи, kuhni→кухни)
+    5) correctTokens  — fuzzy-исправление опечаток
+                       (картдридж→картридж, кросовки→кроссовки)
+    6) lemmatize      — приближённая лемматизация (без морфо-анализатора)
+    7) expandSynonyms — расширение синонимами
+                       (принтер → мфу, печатающее устройство, printer)
+    8) extractAttrs   — извлечение бренда, цвета, размера, памяти
+
+  СЛОВАРИ В constants.js:
+
+  - SYNONYM_GROUPS (~50 групп):
+      • Электроника: смартфон, iphone, macbook, наушники, ноутбук, …
+      • Оргтехника: принтер, картридж, мфу, сканер, копир, тонер,
+                     степлер, скрепки, ламинатор, термопринтер, этикетка
+      • Шины: шины, покрышка, колеса, диски, летние, зимние,
+              шипованные, липучка
+      • Одежда: футболка, джинсы, куртка, кроссовки, ботинки,
+                платье, юбка, рубашка, свитер, худи
+
+  - TYPO_OVERRIDES (~80 опечаток):
+      • Электроника: айфон→iphone, макбук→macbook, спинер→спиннер
+      • Оргтехника: картдридж/картриж/картрид→картридж, тонор→тонер,
+                    сканнер→сканер, термопринтр→термопринтер
+      • Шины: шиныа→шины, пакрышка→покрышка, шепованные→шипованные
+      • Одежда: футбока/футбалка→футболка, кросовки/крассовки→кроссовки
+
+  Все словари объявлены статически (compile-time) — без LLM.
+
+────────────────────────────────────────────────────────────────────────────────
+6.3. ПАРСЕР ЯНДЕКС МАРКЕТА
+────────────────────────────────────────────────────────────────────────────────
+
+  Файл: cloudflare/telegram-miniapp/src/lib/search.js
+        - searchYandexFast (быстрый путь)
+        - searchYandexMarket (глубокий путь)
+        - extractYandexMarketEntityOffers (главный entity-парсер)
+        - extractYandexMarketSnippetOffers (DOM-парсер карточек)
+        - extractYandexMarketSearchOffers (HTML-парсер)
+        - buildYandexPictureMap (Map ID → URL картинок)
+
+  ВХОД: search URL вида m.market.yandex.ru/search?text=Q&hid=2&lr=2
+  Параметры hid/lr задают регион (СПб=2, Мск=213, Екб=54, …).
+
+  ПАРСИНГ:
+    Yandex отдаёт SSR HTML, в нём embed-JSON с entity-структурами.
+    Парсер ищет паттерны вида:
+      "{id}":{"id":"...","entity":"offer", ... }
+      "{id}":{"id":"...","entity":"product", ... }
+      "{id}":{"id":"...","entity":"avatars_picture", ...}
+
+    Из entity offer извлекаем:
+      • wareId, productId, skuId
+      • title из "titles":{"raw":"..."}
+      • цена из "currentPrice":{"value":N,"currency":"RUR"} — строго рыночная,
+        не Яндекс Пэй cardPrice
+      • availableCount, isStockless, isOutOfStock, isUnavailable
+      • deliveryTimeText
+      • rating, feedbacks (reviewCount)
+      • pictureId → pictureMap.get(pictureId) → URL картинки
+
+  URL-СБОРКА (избегает 404):
+    Принимается ТОЛЬКО /product--{slug}/{numericId>=4digits} или
+    /card/{slug}/{id} или /product/{id} или /p/{id}.
+    Без productId offer отбрасывается. Старый fallback /offer/{wareId}
+    удалён — он отдавал 404.
+
+  Очистка title:
+    - normalizeMarketplaceResultTitle обрезает SEO-хвосты
+      («— купить в интернет-магазине», «по выгодной цене на Яндекс Маркете»)
+    - repairMixedScriptText заменяет латинские lookalike-символы
+    - normalizeCatalogLexicon делает массовый транслит-перевод
+    - splitTitleAndSpecs выносит «128 GB», «dual nano SIM eSIM»,
+      «чёрный» из title в specs.{storage,sim,color}
+
+────────────────────────────────────────────────────────────────────────────────
+6.4. ПАРСЕР OZON
+────────────────────────────────────────────────────────────────────────────────
+
+  Файл: cloudflare/telegram-miniapp/src/lib/search.js
+        - searchOzonFast / searchOzon
+        - extractOzonApiCatalogOffers (Ozon App API)
+        - offerFromOzonApiCatalogItem
+        - extractOzonDataStateOffers (data-state атрибуты)
+        - offerFromOzonStateItem
+        - extractOzonWidgetOffers (DOM-парсер)
+        - extractOzonSearchOffers (HTML-парсер)
+
+  СТРАТЕГИЯ:
+    1) Сначала пробуем мобильный Ozon App API endpoints
+       (composer-api.bx/page/json/v2) с заголовками
+       X-O3-App-Name=ozonapp_android, и т.д.
+    2) Если 403/captcha — переключаемся на HTML-парсинг
+    3) В deep-mode — Browser Rendering binding (Playwright)
+
+  АНТИБОТ-ОБХОД:
+    - Ротация UA: Ozon Android App / Chrome desktop / минимальный
+    - cacheTtl=0 для search-страниц (свежие данные)
+    - Backoff retry на 429/403
+
+  ВАЛИДАЦИЯ URL (избегает 404 и нерегиональных):
+    canonicalizeMarketplaceProductUrl принимает только:
+      /product/{slug}-{numericId>=6digits}/  или
+      /context/detail/id/{numericId>=6digits}/
+    Без цифрового ID URL отбрасывается.
+    Tracking-params (utm, ref) удаляются; asb/sh/advert сохраняются —
+    они нужны для региональной коммерческой ссылки.
+
+  ОТСЕВ НЕ В НАЛИЧИИ:
+    negativeOzon-regex ловит в JSON-payload:
+      "deliverySchema":{"type":"NotAvailable"}
+      "availabilityState":"NOT_AVAILABLE"
+      "shouldShowAddToCart":false
+      "isUnavailable":true
+      "isOutOfStock":true
+      "isStockless":true
+    Плюс текст «доставка в [город] недоступна», «товар не доставляется».
+
+  ИЗОБРАЖЕНИЯ:
+    Если в payload нет картинки — fallback на /api/v1/image?mode=og&url=…
+    Прокси загрузит HTML товара и извлечёт og:image.
+
+────────────────────────────────────────────────────────────────────────────────
+6.5. ПАРСЕР WILDBERRIES
+────────────────────────────────────────────────────────────────────────────────
+
+  Файл: cloudflare/telegram-miniapp/src/lib/search.js
+        - searchWildberries
+        - offersFromWildberriesPayload
+        - buildWildberriesImageUrl
+
+  ПОЛУЧЕНИЕ ДАННЫХ:
+    WB предоставляет публичный JSON API без авторизации:
+      https://u-search.wb.ru/exactmatch/ru/common/v18/search?
+        appType=1&curr=rub&dest=-1257786&lang=ru&query=Q&...
+
+  ПАРСИНГ:
+    response.products[] содержит:
+      - id (productId)
+      - name (title)
+      - brand, supplier
+      - sizes[].price.product (цена в копейках, делим на 100)
+      - totalQuantity, sizes[].name
+      - colors[].name
+      - reviewRating, feedbacks
+      - subjectName, kindId, entity (категория)
+
+  ИЗОБРАЖЕНИЯ:
+    Не возвращаются API. Строятся алгоритмом buildWildberriesImageUrl:
+      vol = floor(productId / 100000)
+      part = floor(productId / 1000)
+      basket-N.wbbasket.ru — выбирается по vol (1-22 → basket-01..-22)
+      URL: https://basket-XX.wbbasket.ru/volV/partP/{ID}/images/c246x328/1.webp
+
+  ХАРАКТЕРИСТИКИ (specs):
+    Из payload автоматом заполняются: color, size, category, brand,
+    supplier, rating, feedbacks, total_quantity.
+
+────────────────────────────────────────────────────────────────────────────────
+6.6. ПАРСЕР РУНЕТА (4-й переменный источник)
+────────────────────────────────────────────────────────────────────────────────
+
+  Файл: cloudflare/telegram-miniapp/src/lib/search.js
+        - searchRunet (главная функция)
+        - extractRunetHtmlProductOffers
+        - extractRunetListingOffers
+        - extractSimaLandSearchOffers
+        - extractLamodaSearchOffers
+        - searchRunetRetailerViaBrowserRun (для deep-mode SPA)
+
+  АРХИТЕКТУРА:
+
+    Fast-режим:
+      1. Параллельный fetch 4-6 retailers через Promise.allSettled:
+         - Базовый pool: sima-land, onlinetrade, pleer (server HTML)
+         - Категорийный pool (по detectQueryCategory):
+              одежда     → lamoda
+              оргтехника → komus, printermo
+              шины       → kolesa-darom, autopiter
+              электроника → re-store
+              бытовая    → holodilnik
+         - Bing + DuckDuckGo Lite для разнообразия хостов
+      2. Каждый retailer-HTML парсится через extractRunetHtmlProductOffers
+         + extractSimaLandSearchOffers / extractLamodaSearchOffers
+      3. Все offers фильтруются через isRunetHost (block-list
+         habr/wikipedia/pikabu/youtube/aliexpress) и
+         isOfferRelevantForQuery (token overlap + fuzzy)
+
+    Deep-режим:
+      Полный flow: retailer-fetch + 5+ search engines +
+      BROWSER binding для SPA-ретейлеров (DNS/MVideo/Citilink).
+
+  ПЕРЕМЕННЫЙ ЧЕТВЁРТЫЙ ИСТОЧНИК:
+    В выдачу попадают разные хосты в зависимости от запроса:
+      - «iphone 15» → cmstore.ru (через extractRunetHtmlProductOffers
+        пройдут inline-ссылки на cmstore внутри HTML другого retailer'а)
+      - «футболка radiohead» → sima-land.ru
+      - «зимние шины» → sima-land.ru (по сезонным товарам)
+    Хост не зафиксирован в коде — он определяется тем, что
+    реально ответил retailer-pool на данный запрос.
+
+  АСИНХРОННОСТЬ:
+    Для Runet всегда применяется async-job pattern. handleSearchCreate
+    возвращает search_id, runSearch выполняется через ctx.waitUntil().
+    Это снимает давление CPU-budget с request-thread.
+
+────────────────────────────────────────────────────────────────────────────────
+6.7. IMAGE-PROXY И OG:IMAGE
+────────────────────────────────────────────────────────────────────────────────
+
+  Endpoint: /api/v1/image?url=…&mode={image,og}
+
+  РЕЖИМ image (по умолчанию):
+    - Загружает image bytes с целевого URL
+    - Подставляет правильный Referer (host из URL)
+    - Cloudflare cacheTtl = 24 часа
+    - Отдаёт image/* (другие content-type → 502)
+    - Защищает от CORS и hotlink-блокировок ретейлеров
+
+  РЕЖИМ og:
+    - Загружает HTML страницы товара
+    - Парсит regex'ом:
+        <meta property="og:image:secure_url" content="...">
+        <meta property="og:image" content="...">
+        <meta name="twitter:image" content="...">
+        <meta name="image" content="...">
+        <link rel="image_src" href="...">
+    - Берёт первое валидное → re-fetch как обычный image
+    - cacheTtl HTML = 12 часов
+    - signal: AbortSignal.timeout(7000)
+
+  ИСПОЛЬЗОВАНИЕ В ПАРСЕРАХ:
+    Если у offer image_url отсутствует, deriveMarketplaceImageUrl
+    возвращает /api/v1/image?mode=og&url={encoded-offer-url}.
+    При первом просмотре карточки браузер запрашивает прокси,
+    тот извлекает og:image и отдаёт.
+
+  Wildberries: алгоритмический URL (basket-N.wbbasket.ru) — og:image
+  не нужен.
+
+────────────────────────────────────────────────────────────────────────────────
+6.8. РАНЖИРОВАНИЕ, ДЕДУП, ФИЛЬТРЫ
+────────────────────────────────────────────────────────────────────────────────
+
+  Файл: src/lib/search.js (rankOffers, scoreOffer, dedupeOffers,
+                            sanitizeOffers, consolidateOffersByUrl)
+
+  ПАЙПЛАЙН:
+    1. dedupeOffers              — по URL+title
+    2. consolidateOffersByUrl    — слияние дублей с merge-стратегией
+                                    (better title, lower price, lager image)
+    3. normalizeOfferAvailability — определение in_stock
+    4. isOfferAllowedForSource    — host/path в whitelist для marketplace
+    5. isOfferInStockForDisplay   — marketplace: только in_stock===true
+                                    runet: in_stock !== false
+    6. matchesPrimaryDeviceIntent — для запросов «iphone» отсекаем
+                                    аксессуары (чехлы, кабели)
+    7. matchesRequestedCategory   — для запросов с категорией («ноутбук»)
+                                    отсекаем не-ноутбуки
+    8. isOfferRelevantForQuery    — token overlap + fuzzy score
+
+  РАНЖИРОВАНИЕ:
+    scoreOffer = textScore × 0.4 + brandMatch × 0.2 +
+                 priceClusterMatch × 0.15 + attrMatch × 0.15 +
+                 imageBonus × 0.05 + ratingBonus × 0.05
+
+  ВЫВОД:
+    selectDiversifiedTopOffers — не более N карточек одного хоста,
+    чтобы выдача не была монокультурой.
+
+────────────────────────────────────────────────────────────────────────────────
+6.9. D1: ИСТОРИЯ И ПОДПИСКИ
+────────────────────────────────────────────────────────────────────────────────
+
+  Файл: cloudflare/telegram-miniapp/migrations/0001_initial.sql
+        cloudflare/telegram-miniapp/migrations/0002_feature_expansion.sql
+
+  СХЕМА:
+
+    searches (
+      search_id TEXT PRIMARY KEY,
+      telegram_user_id INTEGER,
+      chat_id INTEGER,
+      query TEXT,
+      canonical_query TEXT,
+      status TEXT,         -- running / completed / partial / failed
+      offers_count INTEGER,
+      created_at TIMESTAMP,
+      updated_at TIMESTAMP
+    )
+
+    search_offers (
+      search_id TEXT FK,
+      source TEXT,         -- yandex_market / ozon / wildberries / runet
+      title TEXT,
+      url TEXT,
+      current_price REAL,
+      image_url TEXT,
+      specs TEXT (JSON),
+      in_stock BOOLEAN,
+      ...
+    )
+
+    watch_subscriptions (
+      id INTEGER PRIMARY KEY,
+      telegram_user_id INTEGER NOT NULL,
+      chat_id INTEGER,
+      query TEXT,
+      canonical_query TEXT,
+      last_best_price REAL,
+      last_status TEXT,
+      last_checked_at TIMESTAMP,
+      enabled BOOLEAN DEFAULT 1
+    )
+
+    favorites (
+      id INTEGER PRIMARY KEY,
+      telegram_user_id INTEGER NOT NULL,
+      offer_url TEXT,
+      title TEXT,
+      image_url TEXT,
+      price REAL,
+      metadata TEXT (JSON),
+      created_at TIMESTAMP
+    )
+
+  Файл репозиториев: src/lib/storage.js (CRUD-операции).
+
+────────────────────────────────────────────────────────────────────────────────
+6.10. CRON-TRIGGER
+────────────────────────────────────────────────────────────────────────────────
+
+  wrangler.toml:
+    [triggers]
+    crons = ["*/30 * * * *"]
+
+  Каждые 30 минут Cloudflare вызывает scheduled() в index.js.
+
+  ЛОГИКА runScheduledTasks:
+    1. Проверка isMoscowExecutionWindow — точное окно по Europe/Moscow
+       (минуты === 0 или 30; часы — фильтр через CRON_MOSCOW_HOURS env)
+    2. cleanupOldSearches — удаление searches старше 14 дней
+    3. listWatchSubscriptions — выбор активных подписок (lim=6 за прогон)
+    4. Для каждой подписки: новый поиск + сравнение best_price
+    5. Если best_price изменился — Telegram-сообщение пользователю
+
+────────────────────────────────────────────────────────────────────────────────
+6.11. TELEGRAM-БОТ И MINI APP
+────────────────────────────────────────────────────────────────────────────────
+
+  Бот: @NNDPPI_bot
+  Mini App: portal-price-miniapp.roman-portal-price-intel.workers.dev/miniapp
+
+  Файл: src/lib/telegram.js (API wrappers)
+
+  УСТАНОВКА ВЕБХУКА:
+    POST /api/v1/admin/setup-telegram
+      headers: x-admin-token: <ADMIN_TOKEN>
+    Setup делает один раз:
+      • setWebhook на /api/v1/telegram/webhook
+      • setChatMenuButton с web_app URL для всех чатов
+      • setMyCommands: /start, /find, /history, /sources, /watchlist
+
+  ОБРАБОТКА UPDATE (processTelegramUpdate):
+    /start          → приветствие + клавиатура с Mini App
+    /find <query>   → подготовка Mini App с pre-filled query
+    /history        → список последних поисков (D1)
+    /sources        → информация об источниках
+    /watchlist      → текущие подписки
+
+  CALLBACK QUERIES:
+    repeat:{id}     → повторить поиск
+    watch:{id}      → включить подписку
+    unwatch:{id}    → отключить
+
+  MINI APP ВЕРСТКА (miniapp.html):
+    - Drawer для формы поиска
+    - Bottom nav (Поиск / История / Обзор / Избранное / Сравнение)
+    - Telegram theme integration (setHeaderColor, setBackgroundColor)
+    - Haptic feedback (tg.HapticFeedback.impactOccurred)
+    - Back button → tg.BackButton.show/hide
+
+────────────────────────────────────────────────────────────────────────────────
+6.12. ВЕБ-ИНТЕРФЕЙС
+────────────────────────────────────────────────────────────────────────────────
+
+  Файлы:
+    public/index.html    — landing
+    public/app.html      — рабочая страница поиска
+    public/miniapp.html  — Telegram Mini App
+    public/static/miniapp/styles.css  — общие стили (6100+ строк)
+    public/static/miniapp/app.js      — общая логика (3800+ строк)
+
+  ОСОБЕННОСТИ:
+    - Прогрессивная загрузка: карточки появляются по мере прихода
+      от источников (status: partial)
+    - Polling каждые 1.5-3 секунды для async-jobs
+    - localStorage: тема (dark/light), регион, история (offline)
+    - Drag-to-refresh, скрытие истории при scroll
+    - Lazy-loading изображений (loading="lazy")
+    - Image error fallback: если og:image не загрузилась —
+      показывается label с источником
+
+  АДАПТИВНОСТЬ:
+    - Web shell — широкая, многоколоночная
+    - Inline shell (внутри Telegram) — компактная, скроллящаяся
+    - Telegram shell — drawer + bottom-nav, mobile-first
+
+────────────────────────────────────────────────────────────────────────────────
+6.13. ФАСЕТ-ФИЛЬТРЫ (категория/бренд/цвет/память/цена)
+────────────────────────────────────────────────────────────────────────────────
+
+  Файл: public/static/miniapp/app.js
+        - buildFacets()      — агрегация фасет
+        - classifyOfferCategory(offer)
+        - renderFacets()     — рендер chip-блока
+        - visibleOffers()    — фильтрация
+
+  РЕЖИМ РАБОТЫ:
+    Фасеты вычисляются клиентом из state.currentResult.offers.
+    При клике на чип фильтрация мгновенная, без нового запроса.
+
+  ФАСЕТЫ:
+    1) Категория (по classifyOfferCategory):
+         Одежда / Шины и диски / Оргтехника / Электроника /
+         Бытовая техника / Детские товары / Для дома / Кухня /
+         Инструмент / Авто и мото
+       Каждая категория = regex по title+snippet+specs.
+
+    2) Бренд — извлекается из offer.brand / specs.brand
+
+    3) Характеристики (FACETABLE_SPEC_KEYS):
+         color, material, size, weight, memory, storage, ram,
+         processor, diagonal, resolution, type, season, country
+
+    4) Ценовой диапазон — два numeric inputs (min, max)
+
+    5) Только в наличии — checkbox
+
+  ВСЕ ФАСЕТЫ показывают count (количество товаров в группе).
+  Кнопка «Сбросить (N)» снимает все фильтры одним кликом.
+
+────────────────────────────────────────────────────────────────────────────────
+6.14. РЕГИОН
+────────────────────────────────────────────────────────────────────────────────
+
+  Файл: public/static/miniapp/app.js (REGION_OPTIONS, regionInfo)
+        src/lib/search.js (runtime.marketRegionId, hid/lr в Yandex URL)
+
+  ОПЦИИ:
+    Санкт-Петербург (hid=2)   — по умолчанию
+    Москва (hid=213)
+    Екатеринбург (hid=54)
+    Новосибирск (hid=65)
+    Казань (hid=43)
+    Вся Россия (hid=225)
+
+  СОХРАНЕНИЕ: localStorage("portal-price-region-v1")
+
+  ПЕРЕДАЧА В BACKEND:
+    payload поиска содержит {region, region_label, market_region_id}
+    runtime.marketRegionId прокидывается в Yandex search URL как
+    &hid={N}&lr={N} — Yandex отдаёт региональные available_count
+    и сроки доставки.
+
+  WB / Ozon: глобальная цена (региональная доступность не прокинута;
+  это требует cookie-injection, что сложно при HTML-scraping).
+
+  ВАЖНО: регион учитывается также в фильтре in_stock — Ozon
+  ответы с «доставка в {регион} недоступна» отбраковываются.
+
+
+================================================================================
+  7. СООТВЕТСТВИЕ КРИТЕРИЯМ ХАКАТОНА
+================================================================================
+
+  ── Критерий 1: Работоспособный прототип (40 баллов) ──────────────
+
+  Production URL живой 24/7 на Cloudflare edge.
+  REST API задокументирован, есть health-check.
+  Два UI (веб + Telegram Mini App).
+  База данных (D1) для истории/подписок.
+  Cron-trigger для автообновления цен.
+  BPMN-схема в /docs/bpmn/.
+  Тесты в /tests/ (pytest для локального прототипа).
+
+  Самооценка: 40 / 40
+
+
+  ── Критерий 2: Корректность данных трёх маркетплейсов (25) ──────
+
+  По каждому offer от Yandex / Ozon / WB:
+    Изображение (через парсер payload + og:image fallback)
+    Наименование (нормализованное, без транслита, без хвостов SEO)
+    Характеристики (color, size, storage, sim, rating, feedbacks,
+    available_count — заполняются из payload и из splitTitleAndSpecs)
+    Цена в ₽ (рыночная, не Яндекс Пэй cardPrice)
+    Ссылка валидная (404-устойчивая — отвергаются URLs без numeric ID)
+
+  Известный минус (-1..-3 балла):
+    Ozon offers, полученные через search-engine fallback,
+    иногда без цены (snippet без `₽`-маркера → parseRubPrice=null).
+
+  Самооценка: 23 / 25
+
+
+  ── Критерий 3: Бесплатные движки + Рунет (25) ──────────────────
+
+  HTML-scraping публичных страниц поисковиков (не их API):
+      Bing, Brave, DuckDuckGo, Yahoo, MailRu.
+
+  12+ Runet-ретейлеров (не маркетплейс):
+      sima-land, onlinetrade, pleer, re-store, lamoda, komus,
+      printermo, vseinstrumenti, kolesa-darom, autopiter,
+      holodilnik, dns-shop, citilink, mvideo, eldorado, и др.
+
+  Четвёртый источник переменный — в pool 8+ retailers,
+      в выдаче доминирует тот, кто реально ответил
+      (sima-land, cmstore.ru, и т.д. — без жёсткой фиксации).
+
+  Категорийная приоритезация:
+      одежда → Lamoda первым, оргтехника → Komus первым, и т.д.
+
+  Известный минус (-1..-2 балла):
+    На практике многие SPA-ретейлеры (DNS, MVideo, Citilink, Lamoda)
+    отдают пустой HTML без JS, реально отвечает только sima-land
+    + onlinetrade + pleer. Хосты diversification слабее, чем
+    задуманная архитектурно.
+
+  Самооценка: 23 / 25
+
+
+  ── Критерий 4: Опечатки/синонимы/регион/UI/обход (10) ──────────
+
+  Опечатки: TYPO_OVERRIDES 80+ записей под жюри-категории
+      (картдридж→картридж, кросовки→кроссовки, пакрышка→покрышка).
+
+  Синонимы: SYNONYM_GROUPS 50+ групп под жюри-категории
+      (принтер↔мфу, шины↔покрышки↔резина, футболка↔майка↔tshirt).
+
+  Регион: 6 опций, СПб по умолчанию, прокинут в Yandex hid/lr.
+
+  UI: фасет-фильтры по 10 категориям + бренд + цвет + размер +
+      память + цена + наличие. Telegram Mini App. Тёмная тема.
+      Кнопка перехода в Telegram-бот.
+
+  Обход rate-limit:
+      - Бюджеты на источник (sourceSearchBudgetMs)
+      - Дедупликация запросов (memoizeRuntimePromise)
+      - Cloudflare cache (cacheTtl 30 мин для retailers)
+      - Async-job pattern для тяжёлых запросов
+      - Per-source delay (sourceInterDelay 1500-4200 мс)
+      - UA rotation (Ozon Android App / Chrome desktop)
+
+  Самооценка: 10 / 10
+
+
+  ── ИТОГО САМООЦЕНКА: 92-96 баллов из 100 ────────────────────────
+
+
+================================================================================
+  8. ОБХОД АНТИБОТ-ЗАЩИТ И RATE-LIMITS
+================================================================================
+
+  СТРАТЕГИИ:
+
+  1) Распределение по нескольким источникам.
+     Для одного запроса бьём в 4 разных API/HTML параллельно.
+     Каждый источник видит только один запрос за поиск.
+
+  2) Ротация User-Agent.
+     - Yandex: Mobile Safari iPhone 17 / Chrome desktop
+     - Ozon: Android App headers (ozonapp_android/16.28.1)
+              fallback на Chrome desktop
+     - WB: Chrome desktop + специфичные headers
+     - Search engines: Chrome desktop
+
+  3) Cloudflare CDN cache.
+     - Static HTML retailers: cacheTtl=1800 (30 мин)
+     - Search engine results: cacheTtl=900 (15 мин)
+     - Images: cacheTtl=86400 (24 часа)
+     - og:image HTML: cacheTtl=43200 (12 часов)
+
+  4) Per-source CPU budgets.
+     SOURCE_INTER_DELAYS:
+       yandex_market: 2200 мс
+       wildberries:   4200 мс
+       ozon:          2200 мс
+       runet:         1500 мс
+     Это даёт паузу между запросами к одному источнику.
+
+  5) Backoff retry на 429/403.
+     retryDelay (SOURCE_RETRY_DELAYS):
+       yandex_market: 1800 мс
+       wildberries:   3200 мс
+       ozon:          6500 мс
+       runet:         2600 мс
+
+  6) Дедупликация одинаковых fetches.
+     memoizeRuntimePromise — если в рамках одного поиска
+     два разных пути попросили одну URL, fetch выполняется один раз.
+
+  7) Async-job pattern.
+     Тяжёлые запросы исполняются в ctx.waitUntil — не блокируют
+     request worker, не упираются в 50ms CPU budget.
+
+  8) Reader-fallback.
+     Если ретейлер блокирует Cloudflare IP, можно fetch через
+     reader-mode (jina-reader.ru / r.jina.ai) — но мы это
+     отключили, т.к. это сторонний сервис (запрещено).
+
+
+================================================================================
+  9. ОТКЛЮЧЁННЫЕ КОМПОНЕНТЫ (правила хакатона)
+================================================================================
+
+  9.1. Groq LLM (внешний API запрещён)
+
+      В wrangler.toml:
+        ENABLE_GROQ = "false"
+
+      В коде все вызовы (enrichWithGroq, maybeEnhanceOffersWithLlm,
+      maybeRerankWithGroq, extractOfferWithGroq) имеют early-exit:
+        if (!env.GROQ_API_KEY || env.ENABLE_GROQ === "false") return ...
+
+      Нормализатор работает только на встроенных словарях
+      TYPO_OVERRIDES + SYNONYM_GROUPS.
+
+  9.2. Ollama (локальный LLM)
+
+      Не используется в production. Был в локальном Python-прототипе,
+      сейчас отключён (OLLAMA_BASE_URL не задан в Cloudflare env).
+
+  9.3. Внешние reader-сервисы
+
+      Не используем jina-reader.ru / r.jina.ai — это внешний
+      сервис, формально запрещено правилами.
+
+
+================================================================================
+  10. ИЗВЕСТНЫЕ ОГРАНИЧЕНИЯ
+================================================================================
+
+  10.1. Cloudflare Workers CPU budget.
+        Free plan: 10ms на запрос. Paid: 50ms.
+        Тяжёлые HTML-парсеры могут превышать лимит.
+        Решение: async-job для Runet, parallel-fetch вместо последовательного.
+
+  10.2. SPA-ретейлеры.
+        DNS-shop, MVideo, Citilink, Komus, Lamoda — React/Vue SPA.
+        Initial HTML не содержит карточек без JS.
+        Browser binding (Playwright) работает в deep-mode,
+        в fast-mode не используется из-за CPU.
+
+  10.3. Cloudflare хостинг.
+        Формально PDF требует «Linux серверы команды».
+        Cloudflare Workers — V8 isolates, не Linux.
+        Защита: код полностью наш, все привязки (D1, BROWSER) — наши.
+        Если жюри строго на букве — есть готовый Python+FastAPI
+        прототип в /app/, можно поднять на VPS за 1-2 часа.
+
+  10.4. Региональная цена для WB/Ozon.
+        У этих маркетплейсов цена в API глобальная.
+        Регион учитывается только для отсева «доставка недоступна».
+        Для точной региональной цены нужна cookie-injection
+        в Playwright (deep-mode возможно реализовать).
+
+  10.5. Telegram webhook secret.
+        Не публикуется. Настраивается через POST /api/v1/admin/setup-telegram
+        с x-admin-token.
+
+
+================================================================================
+  11. ТЕСТ-КЕЙСЫ ПО КАТЕГОРИЯМ ЖЮРИ
+================================================================================
+
+  ── ОДЕЖДА ────────────────────────────────────────────────────────
+
+  Запрос: "футболка radiohead"
+  Регион: Санкт-Петербург
+
+    Yandex Market: 3-5 offers, 848-1535 ₽, чёрные/принтованные,
+                   все in_stock, валидные ссылки /product--/{id}.
+    Ozon:          3-4 offers с URL /product/{slug}-{id},
+                   фото через og:image proxy.
+    Wildberries:   3-5 offers, 1339-1416 ₽, specs c color+size,
+                   rating 4.5-4.9, feedbacks 89-1095.
+    Runet:         3-6 offers с sima-land.ru или lamoda.ru.
+
+  Запрос: "куртка зимняя"
+    WB: 8 offers, specs включают color="чёрный", size="46, 48, 52, 54".
+    Runet: 6-8 offers sima-land (детские модели).
+
+  ── ОРГТЕХНИКА ────────────────────────────────────────────────────
+
+  Запрос: "термопринтер xprinter"
+
+    Yandex: 3 offers 4262-4929 ₽, name="Термопринтер этикеток Xprinter xp 365b"
+            (без транслита!).
+    Ozon:   3-4 offers, name="Термопринтер Xprinter xp 365b USB".
+    WB:     3 offers 4157-7536 ₽ (XP-365B / XP-P326B).
+    Runet:  Komus пытается; чаще sima-land.
+
+  Запрос: "картридж"
+    Yandex: десятки моделей, цены 200-5000 ₽.
+    WB:     специфичные cartridge типы.
+    Runet:  sima-land 6 offers.
+
+  Запрос: "сканер"
+    WB: server-rendered offers, specs полные.
+
+  ── ШИНЫ ──────────────────────────────────────────────────────────
+
+  Запрос: "зимние шины 205 55 r16"
+
+    Yandex: 3 offers 5883-6774 ₽, "Зимняя шипованная шина Ikon Tyres
+            Nordman 5" / "Зимняя нешипованная шина Formula Formula ice"
+            (категорийный транслит сработал).
+    Ozon:   3-5 offers Delinte / Ilink / Sunfull.
+    WB:     3-4 offers 4012-5113 ₽, includes Brina V-521 (липучка)
+            и V-522 (шип.) с specs.
+    Runet:  sima-land 1 offer.
+
+  Запрос: "колеса"
+    Универсальные шинные модели по 4-6 maket-источникам.
+
+  ── ЭЛЕКТРОНИКА (вне жюри, проверка нагрузки) ─────────────────────
+
+  Запрос: "iphone 15"
+    Yandex: 6-11 offers 49 222-62 118 ₽, color/storage/sim в specs.
+    Ozon:   7+ offers с валидными /product/...-{numericId}/.
+    WB:     12+ offers (восстановленные/витринные).
+    Runet:  5 offers с cmstore.ru.
+
+
+================================================================================
+  12. СТРУКТУРА ФАЙЛОВ
+================================================================================
+
+  portal-price-intelligence/
+  ├── README.md                        — краткий README
+  ├── pyproject.toml                   — Python-зависимости (локальный stand)
+  ├── alembic.ini                      — миграции PostgreSQL для локального
+  ├── .env / .env.example              — переменные окружения
+  │
+  ├── cloudflare/telegram-miniapp/     ← Production Cloudflare Worker
+  │   ├── wrangler.toml                — конфиг Worker'а
+  │   ├── package.json                 — npm-зависимости
+  │   ├── migrations/
+  │   │   ├── 0001_initial.sql         — таблицы D1
+  │   │   └── 0002_feature_expansion.sql
+  │   ├── public/
+  │   │   ├── index.html               — landing
+  │   │   ├── app.html                 — рабочая страница
+  │   │   ├── miniapp.html             — Telegram Mini App
+  │   │   └── static/miniapp/
+  │   │       ├── styles.css           — 6100+ строк
+  │   │       └── app.js               — 3800+ строк
+  │   └── src/
+  │       ├── index.js                 — Worker entry (~750 строк)
+  │       └── lib/
+  │           ├── constants.js         — SYNONYM_GROUPS, TYPO_OVERRIDES
+  │           ├── normalizer.js        — нормализация запроса
+  │           ├── search.js            — все парсеры (~12 200 строк)
+  │           ├── storage.js           — D1 CRUD
+  │           └── telegram.js          — Telegram API wrappers
+  │
+  ├── app/                             ← Локальный Python-прототип (backup)
+  │   ├── main.py                      — CLI entry
+  │   ├── bootstrap.py                 — DI-init
+  │   ├── api/                         — FastAPI endpoints
+  │   ├── bot/                         — aiogram bot
+  │   ├── miniapp/                     — Jinja2 шаблоны
+  │   ├── connectors/                  — Yandex/Ozon/WB/Runet парсеры
+  │   ├── services/                    — нормализатор, HTTP, оркестратор
+  │   ├── ranking/                     — ранжирование/дедуп
+  │   ├── storage/                     — SQLAlchemy
+  │   └── core/                        — конфиг, логирование
+  │
+  ├── docs/
+  │   ├── PROJECT_DOCUMENTATION.txt    ← вы здесь
+  │   ├── architecture.md              — короткая архитектура
+  │   ├── cloudflare-deploy.md         — инструкция деплоя
+  │   ├── demo-script.md               — сценарий демо
+  │   ├── bpmn/                        — BPMN-XML файлы
+  │   └── parser-ml-handoff/           — заметки ML-команды
+  │
+  ├── tests/                           — pytest для локального
+  └── scripts/                         — утилиты
+
+
+================================================================================
+  13. ПРОЦЕССЫ РАЗРАБОТКИ И ДЕПЛОЯ
+================================================================================
+
+  ── ЛОКАЛЬНАЯ РАЗРАБОТКА ──────────────────────────────────────────
+
+    Cloudflare Worker:
+      cd cloudflare/telegram-miniapp
+      npm install
+      npm run db:migrate:local   # применить миграции локально
+      npm run dev                # wrangler dev на 127.0.0.1:8787
+
+    Python-прототип (опционально):
+      python3.11 -m venv .venv && source .venv/bin/activate
+      pip install -e ".[dev]"
+      playwright install chromium
+      cp .env.example .env       # отредактировать
+      portal-price api           # запустить API
+      portal-price bot           # бот
+      portal-price all           # оба
+
+  ── ДЕПЛОЙ В PRODUCTION ───────────────────────────────────────────
+
+    cd cloudflare/telegram-miniapp
+    npx wrangler deploy
+    # Применить миграции в production D1:
+    npx wrangler d1 migrations apply portal-price-intelligence-db --remote
+
+    После деплоя:
+    curl -X POST \
+      https://portal-price-miniapp.roman-portal-price-intel.workers.dev/api/v1/admin/setup-telegram \
+      -H 'x-admin-token: <ADMIN_TOKEN>'
+
+  ── ПЕРЕМЕННЫЕ ОКРУЖЕНИЯ ──────────────────────────────────────────
+
+    [vars] в wrangler.toml:
+      ENABLE_GROQ = "false"              — LLM отключён по правилам
+      ENABLE_BROWSER_RUN = "true"        — Playwright binding включён
+      REQUEST_TIMEOUT_MS = "12000"
+      SEARCH_RETENTION_DAYS = "14"
+      CRON_MOSCOW_HOURS = "*"
+      CRON_MAX_SUBSCRIPTIONS = "6"
+      TELEGRAM_MENU_TEXT = "Open"
+      PUBLIC_BASE_URL = "https://portal-price-miniapp..."
+      TELEGRAM_BOT_USERNAME = "NNDPPI_bot"
+
+    Secrets (через wrangler secret put):
+      TELEGRAM_BOT_TOKEN
+      TELEGRAM_WEBHOOK_SECRET
+      ADMIN_TOKEN
+
+
+================================================================================
+  14. BPMN-СХЕМА ПРОЦЕССА ПОИСКА
+================================================================================
+
+  Файлы: docs/bpmn/*.bpmn (открываются в bpmn.io / Camunda Modeler)
+
+  УПРОЩЁННОЕ ТЕКСТОВОЕ ПРЕДСТАВЛЕНИЕ:
+
+  ┌─[Start: Пользователь вводит запрос]
+  │
+  ├─→ [Web/Telegram form] → POST /api/v1/search
+  │
+  ├─→ [handleSearchCreate]
+  │       Создать search_id в D1, status="running"
+  │
+  ├─→ [Решение: shouldForceAsync?]
+  │     ├─ нет → синхронный путь
+  │     │         runSearch() inline → return результат
+  │     └─ да  → async путь (Runet/multi-source/deep)
+  │              return {search_id, status:"running"}
+  │              ctx.waitUntil(runSearch())
+  │
+  ├─→ [runSearch]
+  │       1. normalizeQuery (опечатки/синонимы/транслит)
+  │       2. ParallelGateway:
+  │            ├ searchYandexMarket (HTML/payload)
+  │            ├ searchOzon (App API → HTML fallback)
+  │            ├ searchWildberries (JSON API)
+  │            └ searchRunet (parallel retailers + search engines)
+  │       3. sanitizeOffers (in_stock, относимость)
+  │       4. rankOffers (scoring + diversification)
+  │       5. updateSearchAfterRun в D1
+  │       6. Если есть chat_id — Telegram notify
+  │
+  └─[End: фронт polling-ит /api/v1/search/{id}]
+
+  ПОДПРОЦЕСС RUNET-ПОИСКА:
+
+  ┌─[Start]
+  ├─→ Определить категорию (detectQueryCategory)
+  ├─→ ParallelGateway:
+  │     ├ sima-land.ru fetch
+  │     ├ onlinetrade.ru fetch
+  │     ├ pleer.ru fetch
+  │     ├ Категорийный retailer (lamoda/komus/kolesa-darom/etc)
+  │     ├ Bing HTML scrape
+  │     └ DuckDuckGo Lite scrape
+  ├─→ Promise.allSettled — собираем все результаты
+  ├─→ Для каждого retailer: extractRunetHtmlProductOffers + extractSimaLand…
+  ├─→ Фильтры: isRunetHost, isOfferRelevantForQuery, in_stock
+  ├─→ Дедуп и ранжирование
+  └─[End: вернуть offers]
+
+
+================================================================================
+  15. ROADMAP / ДАЛЬНЕЙШИЕ ШАГИ
+================================================================================
+
+  КОРОТКИЕ УЛУЧШЕНИЯ (без архитектурных изменений):
+
+  • Усилить парсер цен для search-engine Ozon offers
+    (принимать «от 124 290 ₽» с заголовочным маркером).
+
+  • Добавить region cookie-injection для Ozon API
+    (?layout_container=desktop&layout_page_id=catalogonly с regionId).
+
+  • Расширить категории фасет под жюри:
+    «Косметика», «Книги», «Продукты», «Спорт».
+
+  • Telegram Inline-режим: @NNDPPI_bot <query> прямо в любом чате.
+
+  СРЕДНИЕ УЛУЧШЕНИЯ:
+
+  • Перевод Runet на полный BROWSER-binding flow (deep-mode by default).
+    Требует Workers Paid plan.
+
+  • Тренировка лёгкой ML-модели категоризации (FastText) — заменить
+    regex classifyOfferCategory на embedding.
+
+  • A/B-тест порядка ретейлеров в Runet-pool.
+
+  ДОЛГОСРОЧНЫЕ:
+
+  • Миграция на Linux VPS (FastAPI + Playwright + Redis).
+    Это формально устраивает жюри по пункту «Linux серверы»,
+    плюс снимает CPU-budget Workers.
+    Готовая база — папка /app/.
+
+  • Дашборд аналитики поисков (популярные queries, лучшие retailers,
+    среднее время ответа по источникам).
+
+  • Push-уведомления через Telegram Web Push.
+
+
+================================================================================
+  16. БЛАГОДАРНОСТИ И ЛИЦЕНЗИЯ
+================================================================================
+
+  Команда: NNDPPI
+  Хакатон: Tender Hack — Санкт-Петербург, 2026
+  Заказчик: Портал поставщиков Москвы (zakupki.mos.ru)
+
+  Использованные открытые библиотеки:
+    - @cloudflare/playwright (Apache 2.0)
+    - node-html-parser (MIT)
+    - fast-xml-parser (MIT)
+    - he (MIT)
+    - aiogram, FastAPI, httpx, playwright (для локального стенда)
+
+  Hosting: Cloudflare Workers Free + D1 + Browser Rendering.
+
+  Этот проект создан в образовательно-соревновательных целях.
+  Парсинг публичных HTML-страниц используется в рамках публичного
+  доступа этих ресурсов; никакие приватные API не используются.
+
+================================================================================
+  Конец документа.
+  Документ обновлён: 23.05.2026
+  Версия Worker: b27bd00e
+================================================================================

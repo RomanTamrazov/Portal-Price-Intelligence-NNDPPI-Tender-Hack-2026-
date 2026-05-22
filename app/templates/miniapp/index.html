@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8">
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    >
+    <title>{{ title }}</title>
+    <link rel="stylesheet" href="/static/miniapp/styles.css?v=20260430b">
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  </head>
+  <body>
+    <div class="app-shell">
+      <button
+        id="menu-toggle"
+        class="menu-toggle"
+        type="button"
+        aria-label="Открыть поиск"
+        aria-expanded="false"
+      >
+        <span></span>
+        <span></span>
+        <span></span>
+      </button>
+
+      <div id="drawer-backdrop" class="drawer-backdrop" hidden></div>
+
+      <aside id="search-drawer" class="search-drawer" aria-hidden="true">
+        <div class="drawer-head">
+          <div>
+            <p class="eyebrow">Telegram Mini App</p>
+            <h2>Поиск товара</h2>
+          </div>
+          <button
+            id="close-drawer"
+            class="icon-button ghost"
+            type="button"
+            aria-label="Закрыть меню"
+          >
+            ×
+          </button>
+        </div>
+
+        <form id="search-form" class="drawer-search">
+          <label for="query">Введите название товара</label>
+          <input
+            id="query"
+            name="query"
+            placeholder="Например: термопринтер xprinter"
+            required
+          >
+          <button type="submit" class="primary wide">Показать предложения</button>
+        </form>
+
+        <div id="status" class="status-line" data-tone="neutral">
+          Откройте меню и введите товар для поиска.
+        </div>
+
+        <section class="drawer-section">
+          <div class="section-head">
+            <div>
+              <h3>История</h3>
+              <p class="section-note">Сохраняется на этом устройстве.</p>
+            </div>
+            <button id="clear-history" type="button" class="ghost subtle">
+              Очистить
+            </button>
+          </div>
+          <div id="history-list" class="history-list"></div>
+        </section>
+      </aside>
+
+      <main class="main-stage">
+        <header class="topbar">
+          <div class="brand-block">
+            <p class="eyebrow">Portal Suppliers MVP</p>
+            <h1>Поиск цен</h1>
+            <p class="topbar-note">4 источника, умная нормализация и выдача прямо в Telegram.</p>
+          </div>
+
+          <button id="open-search" type="button" class="search-launch">
+            Найти товар
+          </button>
+        </header>
+
+        <section class="hero-card">
+          <div class="hero-copy">
+            <span class="hero-kicker">Mini App inside Telegram</span>
+            <h2>Открывайте меню слева и ищите нужный товар без лишних экранов.</h2>
+            <p>
+              Сервис собирает предложения с маркетплейсов и дополнительных
+              ресурсов Рунета, а затем группирует их по источникам.
+            </p>
+          </div>
+
+          <div class="hero-stats">
+            <article class="stat-card">
+              <span>Текущий запрос</span>
+              <strong id="query-badge">Нет данных</strong>
+            </article>
+            <article class="stat-card muted">
+              <span>Статус</span>
+              <strong id="result-status">Ожидание поиска</strong>
+            </article>
+          </div>
+        </section>
+
+        <section class="panel summary-panel">
+          <div class="panel-head">
+            <div>
+              <h2>Источники</h2>
+              <p class="section-note">Сводка по каждому каналу поиска.</p>
+            </div>
+            <div id="source-filters" class="filters"></div>
+          </div>
+          <div id="summary-list" class="summary-list"></div>
+        </section>
+
+        <section class="panel offers-panel">
+          <div class="panel-head">
+            <div>
+              <h2>Предложения</h2>
+              <p class="section-note">Лучшие карточки по релевантности и цене.</p>
+            </div>
+          </div>
+          <div id="offers-list" class="offers-list"></div>
+        </section>
+      </main>
+    </div>
+
+    <script src="/static/miniapp/app.js?v=20260430b"></script>
+  </body>
+</html>

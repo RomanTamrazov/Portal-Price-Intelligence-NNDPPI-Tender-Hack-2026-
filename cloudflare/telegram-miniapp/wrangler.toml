@@ -1,0 +1,39 @@
+name = "portal-price-miniapp"
+main = "./src/index.js"
+compatibility_date = "2026-04-29"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+# Groq отключён согласно правилам хакатона: LLM-API сторонних провайдеров запрещены.
+# Нормализация запроса опирается на встроенные словари TYPO_OVERRIDES и SYNONYM_GROUPS.
+ENABLE_GROQ = "false"
+ENABLE_BROWSER_RUN = "true"
+REQUEST_TIMEOUT_MS = "12000"
+SEARCH_RETENTION_DAYS = "14"
+CRON_MOSCOW_HOURS = "*"
+CRON_MAX_SUBSCRIPTIONS = "6"
+TELEGRAM_MENU_TEXT = "Open"
+PUBLIC_BASE_URL = "https://portal-price-miniapp.roman-portal-price-intel.workers.dev"
+TELEGRAM_BOT_USERNAME = "NNDPPI_bot"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*"]
+
+[browser]
+binding = "BROWSER"
+
+[triggers]
+crons = ["*/30 * * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "portal-price-intelligence-db"
+database_id = "840cedbe-2472-4f55-96c1-147186e684db"
+preview_database_id = "840cedbe-2472-4f55-96c1-147186e684db"
+migrations_dir = "./migrations"
+
+[observability]
+enabled = true

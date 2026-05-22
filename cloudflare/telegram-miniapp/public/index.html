@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8">
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    >
+    <title>NNDPPI — Поиск цен</title>
+    <script>
+      (() => {
+        try {
+          const theme = localStorage.getItem("portal-price-theme-v1");
+          if (theme === "dark" || theme === "light") {
+            document.documentElement.dataset.theme = theme;
+          }
+        } catch {}
+      })();
+    </script>
+    <link rel="stylesheet" href="/static/miniapp/styles.css?v=20260522e">
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script>
+      if (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData) {
+        const next = new URL("/miniapp", window.location.origin);
+        next.search = window.location.search;
+        window.location.replace(next.toString());
+      }
+    </script>
+  </head>
+  <body class="landing-page">
+    <main class="landing-shell">
+      <header class="landing-topbar">
+        <div class="landing-brand">
+          <p class="eyebrow">Portal Suppliers · Tender Hack</p>
+          <strong>NNDPPI</strong>
+        </div>
+        <div class="landing-topbar-actions">
+          <button id="landing-theme-toggle" class="landing-topbar-link landing-topbar-link--theme" type="button">
+            Тёмная тема
+          </button>
+          <a class="landing-topbar-link" href="/app">Открыть поиск</a>
+          <a
+            id="landing-telegram-cta"
+            class="landing-topbar-link landing-telegram-cta"
+            href="https://t.me/NNDPPI_bot"
+            target="_blank"
+            rel="noreferrer"
+            aria-label="Открыть Telegram Mini App"
+          >
+            <svg class="telegram-cta-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M20.665 3.717 2.93 10.554c-1.21.486-1.203 1.16-.222 1.462l4.55 1.42 10.532-6.645c.498-.303.953-.14.579.193l-8.533 7.706h-.002l.002.001-.314 4.692c.46 0 .664-.211.923-.461l2.213-2.15 4.598 3.396c.847.466 1.457.227 1.668-.785l3.019-14.228c.31-1.239-.473-1.8-1.282-1.438z" fill="currentColor"/>
+            </svg>
+            Открыть в Telegram
+          </a>
+        </div>
+      </header>
+
+      <section class="landing-hero">
+        <div class="landing-hero-copy">
+          <p class="eyebrow">Интеллектуальный поиск цен</p>
+          <h1>Сравнивает цены по Яндекс Маркету, Ozon и Wildberries в одном окне.</h1>
+          <p class="landing-lead">
+            Сайт подходит для широкого просмотра и сравнения предложений. Внутри Telegram работает
+            отдельный Mini App с мобильным управлением, историей и быстрым возвратом к запросам.
+          </p>
+          <div class="source-rail" aria-label="Источники">
+            <a class="source-badge source-badge-link" href="https://market.yandex.ru/" target="_blank" rel="noreferrer">
+              Яндекс Маркет
+            </a>
+            <a class="source-badge source-badge-link" href="https://www.ozon.ru/" target="_blank" rel="noreferrer">
+              Ozon
+            </a>
+            <a class="source-badge source-badge-link" href="https://www.wildberries.ru/" target="_blank" rel="noreferrer">
+              Wildberries
+            </a>
+          </div>
+          <div class="landing-cta-row">
+            <a class="landing-search-cta" href="/app">Поиск товара</a>
+            <a
+              id="landing-telegram-hero-cta"
+              class="landing-search-cta landing-telegram-cta landing-telegram-cta--hero"
+              href="https://t.me/NNDPPI_bot"
+              target="_blank"
+              rel="noreferrer"
+            >
+              <svg class="telegram-cta-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M20.665 3.717 2.93 10.554c-1.21.486-1.203 1.16-.222 1.462l4.55 1.42 10.532-6.645c.498-.303.953-.14.579.193l-8.533 7.706h-.002l.002.001-.314 4.692c.46 0 .664-.211.923-.461l2.213-2.15 4.598 3.396c.847.466 1.457.227 1.668-.785l3.019-14.228c.31-1.239-.473-1.8-1.282-1.438z" fill="currentColor"/>
+              </svg>
+              Открыть в Telegram
+            </a>
+          </div>
+          <p class="landing-footnote">
+            На сайте история хранится в текущем браузере. В Telegram Mini App история и подписки
+            привязаны к вашему аккаунту.
+          </p>
+        </div>
+
+        <div class="landing-feature-stack">
+          <article class="landing-feature-card">
+            <span class="landing-feature-index">01</span>
+            <h2>Только товары из маркетплейсов</h2>
+            <p>По умолчанию в выдаче только Яндекс Маркет, Ozon и Wildberries, без лишнего шума от сторонних площадок.</p>
+          </article>
+          <article class="landing-feature-card">
+            <span class="landing-feature-index">02</span>
+            <h2>Распознавание товара</h2>
+            <p>Сервис исправляет типичный транслит, распознает бренд, модель, память, цвет и другие характеристики.</p>
+          </article>
+          <article class="landing-feature-card">
+            <span class="landing-feature-index">03</span>
+            <h2>Два сценария</h2>
+            <p>Отдельный компактный Mini App для телефона и отдельная полноценная страница поиска для сайта.</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="landing-story">
+        <div class="landing-story-head">
+          <div>
+            <p class="eyebrow">Как это работает</p>
+            <h2>Три коротких шага вместо перегруженной витрины</h2>
+          </div>
+        </div>
+        <div class="landing-story-grid">
+          <article class="landing-story-card">
+            <strong>1. Введите товар</strong>
+            <p>Можно писать по-русски, латиницей или смешанно: например, <code>macbook air m2 16 512</code>.</p>
+          </article>
+          <article class="landing-story-card">
+            <strong>2. Сравните цены</strong>
+            <p>Сразу видно, на каких площадках товар найден, где есть цена и какие предложения доступны прямо сейчас.</p>
+          </article>
+          <article class="landing-story-card">
+            <strong>3. Откройте карточку</strong>
+            <p>Каждое предложение ведёт на источник, а понравившиеся товары можно сохранить в избранное и вернуться к ним позже.</p>
+          </article>
+        </div>
+      </section>
+    </main>
+    <script>
+      (() => {
+        const key = "portal-price-theme-v1";
+        const root = document.documentElement;
+        const button = document.getElementById("landing-theme-toggle");
+        if (!button) return;
+
+        const getTheme = () => (root.dataset.theme === "dark" ? "dark" : "light");
+        const sync = () => {
+          button.textContent = getTheme() === "dark" ? "Светлая тема" : "Тёмная тема";
+        };
+
+        button.addEventListener("click", () => {
+          const next = getTheme() === "dark" ? "light" : "dark";
+          root.dataset.theme = next;
+          try {
+            localStorage.setItem(key, next);
+          } catch {}
+          sync();
+        });
+
+        sync();
+      })();
+    </script>
+    <script>
+      (() => {
+        const apply = (url) => {
+          if (!url) return;
+          for (const id of ["landing-telegram-cta", "landing-telegram-hero-cta"]) {
+            const node = document.getElementById(id);
+            if (node) node.href = url;
+          }
+        };
+        fetch("/api/v1/app-config", { headers: { accept: "application/json" } })
+          .then((response) => (response.ok ? response.json() : null))
+          .then((data) => apply(data?.telegram_bot_url))
+          .catch(() => {});
+      })();
+    </script>
+  </body>
+</html>

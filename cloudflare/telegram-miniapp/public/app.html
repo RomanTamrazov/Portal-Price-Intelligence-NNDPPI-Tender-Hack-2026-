@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8">
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    >
+    <title>NNDPPI — Рабочая страница поиска</title>
+    <script>
+      (() => {
+        try {
+          const theme = localStorage.getItem("portal-price-theme-v1");
+          if (theme === "dark" || theme === "light") {
+            document.documentElement.dataset.theme = theme;
+          }
+        } catch {}
+      })();
+    </script>
+    <link rel="stylesheet" href="/static/miniapp/styles.css?v=20260522e">
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  </head>
+  <body data-app-shell="web" data-web-layout="inline">
+    <div id="web-shell" class="web-shell">
+      <div class="app-shell app-shell--inline">
+        <main class="main-stage main-stage--inline">
+          <header class="topbar topbar--inline">
+            <div class="brand-block">
+              <p class="eyebrow">Portal Suppliers · Tender Hack</p>
+              <h1>Поиск товара</h1>
+              <p class="topbar-note">
+                Сервис сравнения цен по маркетплейсам: один запрос, доступные товары, карточки с ценой, изображением и переходом на источник.
+              </p>
+            </div>
+
+            <div class="topbar-actions topbar-actions--inline">
+              <a class="hero-link" href="/">На главную</a>
+              <button id="theme-toggle" class="hero-link theme-toggle" type="button">
+                Тёмная тема
+              </button>
+              <a
+                id="telegram-cta"
+                class="hero-link telegram-cta telegram-cta--topbar"
+                href="https://t.me/NNDPPI_bot"
+                target="_blank"
+                rel="noreferrer"
+                aria-label="Открыть Telegram Mini App"
+              >
+                <svg class="telegram-cta-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <path d="M20.665 3.717 2.93 10.554c-1.21.486-1.203 1.16-.222 1.462l4.55 1.42 10.532-6.645c.498-.303.953-.14.579.193l-8.533 7.706h-.002l.002.001-.314 4.692c.46 0 .664-.211.923-.461l2.213-2.15 4.598 3.396c.847.466 1.457.227 1.668-.785l3.019-14.228c.31-1.239-.473-1.8-1.282-1.438z" fill="currentColor"/>
+                </svg>
+                Telegram Mini App
+              </a>
+            </div>
+          </header>
+
+          <section class="panel search-hub-panel">
+            <div class="panel-head search-hub-head">
+              <div>
+                <p class="eyebrow">Рабочая страница</p>
+                <h2>Сравнение цен по Яндекс Маркету, Ozon и Wildberries</h2>
+                <p class="section-note">
+                  Введите товар и сразу получите аккуратную витрину: только маркетплейсы,
+                  только доступные товары и быстрый переход к карточкам.
+                </p>
+                <div class="search-hub-highlights">
+                  <span class="search-hub-highlight">Только товары в наличии</span>
+                  <span class="search-hub-highlight">Карточки с ценой и изображением</span>
+                </div>
+              </div>
+            </div>
+
+            <form id="search-form" class="search-hub-form">
+              <div class="search-field-group search-field-group-history">
+                <label for="query">Название товара</label>
+                <input
+                  id="query"
+                  name="query"
+                  placeholder="Например: футболка radiohead, макбук аир m2 16 512, айфон синий 128"
+                  required
+                >
+                <section id="history-panel" class="search-history-popover" hidden>
+                  <div class="search-history-head">
+                    <span>Недавние запросы</span>
+                  </div>
+                  <p id="history-note" class="search-history-note">
+                    История хранится только в вашем текущем браузере.
+                  </p>
+                  <div id="history-list" class="history-list search-history-list"></div>
+                </section>
+              </div>
+
+              <div class="search-controls-grid">
+                <div class="search-mode-card">
+                  <span class="search-mode-title">Режим поиска</span>
+                  <div class="search-mode-row" aria-label="Режим поиска">
+                    <button type="button" class="search-mode-pill active" data-search-mode="fast" aria-pressed="true">
+                      Быстро
+                    </button>
+                    <button type="button" class="search-mode-pill" data-search-mode="deep" aria-pressed="false">
+                      Дольше
+                    </button>
+                  </div>
+                  <p class="search-mode-note">
+                    «Быстро» собирает витрину для первого просмотра. «Дольше» проходит глубже,
+                    проверяет больше карточек и старается вернуть более полную выдачу.
+                  </p>
+                </div>
+
+                <div class="search-mode-card">
+                  <span class="search-mode-title">Дополнительные источники</span>
+                  <label class="toggle-row toggle-row--card" for="include-runet">
+                    <input id="include-runet" type="checkbox">
+                    <span>Расширить поиск за пределы маркетплейсов</span>
+                  </label>
+                  <p class="search-mode-note">
+                    Оставьте выключенным, если нужна только строгая витрина по трем маркетплейсам.
+                    Включайте для редких товаров, когда нужны ещё и магазины Рунета.
+                  </p>
+                </div>
+
+                <div class="search-mode-card">
+                  <span class="search-mode-title">Регион</span>
+                  <label class="region-select" for="region-select">
+                    <span aria-hidden="true">📍</span>
+                    <select id="region-select" name="region" aria-label="Регион"></select>
+                  </label>
+                  <p class="search-mode-note">
+                    Используется для приоритезации источников и учёта региональной цены и доставки.
+                  </p>
+                </div>
+              </div>
+
+              <div class="search-hub-footer">
+                <button id="search-submit" type="submit" class="primary search-hub-submit">Найти товар</button>
+                <div class="source-rail" aria-label="Источники">
+                  <a class="source-badge source-badge-link" href="https://market.yandex.ru/" target="_blank" rel="noreferrer">
+                    Яндекс Маркет
+                  </a>
+                  <a class="source-badge source-badge-link" href="https://www.ozon.ru/" target="_blank" rel="noreferrer">
+                    Ozon
+                  </a>
+                  <a class="source-badge source-badge-link" href="https://www.wildberries.ru/" target="_blank" rel="noreferrer">
+                    Wildberries
+                  </a>
+                </div>
+              </div>
+            </form>
+
+            <div class="status-cluster">
+              <div id="status" class="status-line" data-tone="neutral">
+                Введите товар в форму выше, и сервис соберёт предложения по Яндекс Маркету, Ozon и Wildberries.
+              </div>
+              <div id="search-progress" class="progress-strip" hidden>
+                <div class="progress-head">
+                  <span id="search-progress-label">Подготовка</span>
+                  <strong id="search-progress-value">0%</strong>
+                </div>
+                <div class="progress-track" aria-hidden="true">
+                  <span id="search-progress-fill" class="progress-fill"></span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="panel section-rail deferred-section is-hidden" data-deferred="settled">
+            <div class="section-rail-items">
+              <button type="button" class="section-rail-button" data-jump-target="offers-panel">Предложения</button>
+              <button type="button" class="section-rail-button" data-jump-target="summary-panel">Источники</button>
+              <button type="button" class="section-rail-button" data-jump-target="market-panel">Обзор</button>
+              <button type="button" class="section-rail-button" data-jump-target="favorites-panel">Избранное</button>
+              <button type="button" class="section-rail-button" data-jump-target="compare-panel">Сравнение</button>
+            </div>
+          </section>
+
+          <section id="summary-panel" class="panel summary-panel deferred-section is-hidden" data-deferred="result">
+            <div class="panel-head">
+              <div>
+                <h2>Источники</h2>
+                <p class="section-note">Сначала видно, на каких площадках товар действительно нашёлся и где есть цена.</p>
+              </div>
+            </div>
+            <div id="summary-list" class="summary-list"></div>
+          </section>
+
+          <section id="offers-panel" class="panel offers-panel deferred-section is-hidden" data-deferred="settled">
+            <div class="panel-head">
+              <div>
+                <h2>Предложения</h2>
+                <p class="section-note">Сначала лучшие карточки по релевантности, цене и качеству данных.</p>
+              </div>
+              <div class="panel-tools">
+                <label class="sort-control">
+                  <span>Сортировка</span>
+                  <select id="sort-select">
+                    <option value="relevance">Лучшее совпадение</option>
+                    <option value="price_asc">Сначала дешевле</option>
+                    <option value="price_desc">Сначала дороже</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+            <div id="source-filters" class="filters"></div>
+            <aside data-role="facet-panel" class="facet-panel" hidden></aside>
+            <div id="offers-list" class="offers-list"></div>
+          </section>
+
+          <section id="market-panel" class="panel market-panel deferred-section is-hidden" data-role="market-panel" data-deferred="market">
+            <div class="panel-head">
+              <div>
+                <h2>Обзор выдачи</h2>
+                <p class="section-note">Диапазон цен, бренды и похожие варианты, к которым можно перейти сразу.</p>
+              </div>
+              <div class="panel-tools panel-tools-wrap">
+                <div data-role="brand-filters" class="filters"></div>
+              </div>
+            </div>
+            <div data-role="market-stats" class="market-stats"></div>
+            <div class="insights-grid">
+              <article class="insight-card" data-role="alternatives-card">
+                <div class="section-head">
+                  <div>
+                    <h3>Похожие варианты дешевле</h3>
+                    <p class="section-note">Похожие товары из текущей выдачи, на которые можно перейти сразу.</p>
+                  </div>
+                  <button type="button" class="ghost subtle" data-role="watch-current">
+                    Следить за ценой
+                  </button>
+                </div>
+                <div data-role="alternatives-list" class="alternatives-list"></div>
+              </article>
+            </div>
+          </section>
+
+          <section id="favorites-panel" class="panel favorites-panel deferred-section is-hidden" data-role="favorites-card" data-deferred="market">
+            <div class="panel-head">
+              <div>
+                <h2>Избранное</h2>
+                <p class="section-note">Сохранённые позиции для повторного просмотра и быстрого перехода к товару.</p>
+              </div>
+              <button type="button" class="ghost subtle" data-role="refresh-favorites">
+                Обновить
+              </button>
+            </div>
+            <div data-role="favorites-list" class="favorites-list"></div>
+          </section>
+
+          <section id="compare-panel" class="panel compare-panel deferred-section is-hidden" data-role="compare-panel" data-deferred="compare">
+            <div class="panel-head">
+              <div>
+                <h2>Сравнение</h2>
+                <p class="section-note">Выберите до двух карточек и сравните цену, наличие, доставку и характеристики.</p>
+              </div>
+            </div>
+            <div data-role="compare-table" class="compare-table"></div>
+          </section>
+
+        </main>
+      </div>
+    </div>
+
+    <script src="/static/miniapp/app.js?v=20260522e"></script>
+  </body>
+</html>
